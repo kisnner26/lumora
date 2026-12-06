@@ -54,13 +54,16 @@ class Puente:
         return 'el puente no arrancó (código %s). salida:\n%s' % (self.proc.returncode, salida)
 
     def cerrar(self):
-        if self.proc.poll() is None:
-            self.proc.send_signal(signal.SIGTERM)
+        try:
+            if self.proc.poll() is None:
+                self.proc.send_signal(signal.SIGTERM)
             try:
-                self.proc.wait(5)
+                self.proc.communicate(timeout=5)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        self.tmp.cleanup()
+                self.proc.communicate()
+        finally:
+            self.tmp.cleanup()
 
 
 class PruebasPuente(unittest.TestCase):
@@ -79,6 +82,15 @@ class PruebasPuente(unittest.TestCase):
         p = Puente(puerto)
         self.abiertos.append(p)
         return p
+
+    def test_cerrar_recoge_el_proceso_y_cierra_la_salida(self):
+        p = self.lanzar(puerto_libre())
+        self.arrancado(p)
+
+        p.cerrar()
+
+        self.assertIsNotNone(p.proc.returncode)
+        self.assertTrue(p.proc.stdout.closed)
 
     def test_salud_y_web_desde_lumora_root(self):
         p = self.lanzar(puerto_libre())
